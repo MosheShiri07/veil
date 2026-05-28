@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build
+.next/
+/out/
+/build/
+*.egg-info/
+dist/
+
+# Environment
+.env*
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Misc
+*.pem
+*.log
