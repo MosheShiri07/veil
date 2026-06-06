@@ -11,21 +11,22 @@ export function MetricCard({ label, value, icon: Icon, trend, trendDirection, ac
   accent?: 'cyan' | 'red' | 'amber' | 'emerald';
 }) {
   const accentColors = {
-    cyan: 'text-cyan-400',
-    red: 'text-red-400',
-    amber: 'text-amber-400',
-    emerald: 'text-emerald-400',
+    cyan: 'text-[var(--accent)]',
+    red: 'text-[var(--danger)]',
+    amber: 'text-[var(--warning)]',
+    emerald: 'text-[var(--success)]',
   };
   return (
-    <div className="bg-zinc-950 border border-zinc-800/50 rounded-lg p-5 hover:border-zinc-700/50 transition-colors">
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">{label}</span>
-        <Icon className={cn('w-4 h-4', accentColors[accent])} />
+    <div className="group relative border bg-[var(--card)] p-5 transition-colors hover:border-[var(--accent)]">
+      <div className="absolute left-0 top-0 h-1 w-12 bg-[var(--accent)] opacity-0 transition-opacity group-hover:opacity-100" />
+      <div className="mb-5 flex items-center justify-between">
+        <span className="veil-label">{label}</span>
+        <Icon className={cn('h-4 w-4', accentColors[accent])} strokeWidth={1.5} />
       </div>
       <div className="flex items-end gap-2">
-        <span className="text-2xl font-semibold text-zinc-100 tracking-tight">{typeof value === 'number' ? value.toLocaleString() : value}</span>
+        <span className="font-mono text-5xl font-black leading-none text-[var(--foreground)]">{typeof value === 'number' ? value.toLocaleString() : value}</span>
         {trend && (
-          <span className={cn('text-xs font-medium mb-0.5', trendDirection === 'up' ? 'text-red-400' : 'text-emerald-400')}>
+          <span className={cn('mb-1 font-mono text-xs font-semibold', trendDirection === 'up' ? 'text-[var(--danger)]' : 'text-[var(--success)]')}>
             {trendDirection === 'up' ? '+' : ''}{trend}
           </span>
         )}

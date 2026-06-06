@@ -1,35 +1,52 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Search, Bell, ChevronDown } from 'lucide-react';
+import { api } from '@/lib/api';
 
 const environments = ['Production', 'Staging', 'Development'];
 
 export function Topbar() {
   const [envOpen, setEnvOpen] = useState(false);
   const [selectedEnv, setSelectedEnv] = useState('Production');
+  const [agentCount, setAgentCount] = useState(0);
+  const [policyCount, setPolicyCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.dashboard(), api.policies()])
+      .then(([stats, policies]) => {
+        if (cancelled) return;
+        setAgentCount(stats.protected_agents);
+        setPolicyCount(policies.length);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
-    <header className="h-14 bg-black/80 backdrop-blur-sm border-b border-zinc-800/50 flex items-center justify-between px-6 flex-shrink-0">
+    <header className="flex h-16 flex-shrink-0 items-center justify-between border-b bg-[var(--background)] px-8">
       {/* Left: Live status */}
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex items-center gap-3 text-sm">
         <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--success)] opacity-75" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--success)]" />
         </span>
-        <span className="text-zinc-400">
-          Veil is enforcing <span className="text-zinc-200 font-medium">18 active policies</span> across <span className="text-zinc-200 font-medium">7 agents</span>
+        <span className="veil-label normal-case tracking-normal text-[var(--muted-foreground)]">
+          Enforcing <span className="font-bold text-[var(--foreground)]">{policyCount}</span> policies / <span className="font-bold text-[var(--foreground)]">{agentCount}</span> agents
         </span>
       </div>
 
       {/* Center: Search */}
-      <div className="flex-1 max-w-md mx-8">
+      <div className="mx-8 max-w-md flex-1">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted-foreground)]" strokeWidth={1.5} />
           <input
             type="text"
             placeholder="Search agents, policies, events..."
-            className="w-full bg-zinc-900/50 border border-zinc-800/50 rounded-lg pl-10 pr-4 py-1.5 text-sm text-zinc-300 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700 focus:ring-1 focus:ring-zinc-700 transition-colors"
+            className="veil-input h-10 min-h-10 w-full pl-10 pr-4 text-sm"
           />
         </div>
       </div>
@@ -40,24 +57,24 @@ export function Topbar() {
         <div className="relative">
           <button
             onClick={() => setEnvOpen(!envOpen)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900/50 border border-zinc-800/50 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-300 hover:border-zinc-700 transition-colors"
+            className="flex min-h-10 items-center gap-2 border px-3 py-1.5 text-xs font-semibold uppercase text-[var(--muted-foreground)] transition-colors hover:border-[var(--accent)] hover:text-[var(--foreground)]"
           >
             <span className={cn(
               'w-1.5 h-1.5 rounded-full',
               selectedEnv === 'Production' ? 'bg-emerald-400' : selectedEnv === 'Staging' ? 'bg-amber-400' : 'bg-zinc-500'
             )} />
             {selectedEnv}
-            <ChevronDown className="w-3 h-3" />
+            <ChevronDown className="h-3 w-3" strokeWidth={1.5} />
           </button>
           {envOpen && (
-            <div className="absolute right-0 top-full mt-1 w-40 bg-zinc-900 border border-zinc-800 rounded-lg shadow-xl py-1 z-50">
+            <div className="absolute right-0 top-full z-50 mt-1 w-40 border bg-[var(--card)] py-1">
               {environments.map((env) => (
                 <button
                   key={env}
                   onClick={() => { setSelectedEnv(env); setEnvOpen(false); }}
                   className={cn(
-                    'w-full flex items-center gap-2 px-3 py-2 text-xs text-left transition-colors',
-                    selectedEnv === env ? 'text-zinc-100 bg-zinc-800/50' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/30'
+                    'flex w-full items-center gap-2 px-3 py-2 text-left text-xs uppercase transition-colors',
+                    selectedEnv === env ? 'bg-[var(--muted)] text-[var(--foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                   )}
                 >
                   <span className={cn(
@@ -72,14 +89,14 @@ export function Topbar() {
         </div>
 
         {/* Notifications */}
-        <button className="relative p-2 text-zinc-500 hover:text-zinc-300 transition-colors">
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-400 rounded-full" />
+        <button className="relative min-h-10 min-w-10 border border-transparent p-2 text-[var(--muted-foreground)] transition-colors hover:border-[var(--border)] hover:text-[var(--foreground)]">
+          <Bell className="h-4 w-4" strokeWidth={1.5} />
+          <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
         </button>
 
         {/* User Avatar */}
-        <div className="w-8 h-8 bg-zinc-800 border border-zinc-700/50 rounded-full flex items-center justify-center">
-          <span className="text-xs font-medium text-zinc-300">MS</span>
+        <div className="flex h-9 w-9 items-center justify-center border bg-[var(--muted)]">
+          <span className="font-mono text-xs font-semibold text-[var(--foreground)]">MS</span>
         </div>
       </div>
     </header>

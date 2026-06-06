@@ -1,151 +1,109 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
-import { Bot, Filter } from 'lucide-react';
-import { mockAgents } from '@/lib/mock-data';
-import { RiskBadge } from '@/components/ui/RiskBadge';
+import { FormEvent, useEffect, useState } from 'react';
+import { Bot, Plus } from 'lucide-react';
+import { api, Agent } from '@/lib/api';
+import { formatTimestamp } from '@/lib/utils';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { formatRelativeTime, cn } from '@/lib/utils';
-import type { Environment, AgentStatus } from '@/lib/types';
 
 export default function AgentsPage() {
-  const [envFilter, setEnvFilter] = useState<Environment | 'all'>('all');
-  const [statusFilter, setStatusFilter] = useState<AgentStatus | 'all'>('all');
-  const [riskFilter, setRiskFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ name: '', type: 'custom', description: '', status: 'active' });
+  const [error, setError] = useState<string | null>(null);
 
-  const filtered = mockAgents.filter((a) => {
-    if (envFilter !== 'all' && a.environment !== envFilter) return false;
-    if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-    if (riskFilter === 'high' && a.riskScore < 70) return false;
-    if (riskFilter === 'medium' && (a.riskScore < 40 || a.riskScore >= 70)) return false;
-    if (riskFilter === 'low' && a.riskScore >= 40) return false;
-    return true;
-  });
+  async function refresh() {
+    setAgents(await api.agents());
+  }
 
-  const FilterBtn = ({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) => (
-    <button
-      onClick={onClick}
-      className={cn(
-        'px-3 py-1.5 text-xs font-medium rounded transition-colors',
-        active ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50'
-      )}
-    >
-      {label}
-    </button>
-  );
+  useEffect(() => {
+    let cancelled = false;
+    api.agents()
+      .then((nextAgents) => {
+        if (!cancelled) setAgents(nextAgents);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function createAgent(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    try {
+      await api.createAgent(form);
+      setForm({ name: '', type: 'custom', description: '', status: 'active' });
+      setShowForm(false);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create agent');
+    }
+  }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-zinc-100 tracking-tight">Agent Registry</h1>
-        <p className="text-sm text-zinc-500 mt-1">Manage and monitor all registered AI agents</p>
-      </div>
+    <div className="veil-page space-y-10">
+      <header className="flex flex-col gap-6 border-b pb-8 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="veil-label mb-4 text-[var(--accent)]">Identity Registry</p>
+          <h1 className="veil-heading-lg text-[var(--foreground)]">Agents</h1>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--muted-foreground)]">Runtime identities protected by Veil before they execute tools.</p>
+        </div>
+        <button onClick={() => setShowForm((value) => !value)} className="group inline-flex min-h-11 items-center gap-3 py-2 font-mono text-xs font-bold uppercase text-[var(--accent)] underline decoration-[var(--accent)] decoration-2 underline-offset-8">
+          <Plus className="h-4 w-4 transition-transform group-hover:rotate-90" strokeWidth={1.5} />
+          Add Agent
+        </button>
+      </header>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-6 bg-zinc-950 border border-zinc-800/50 rounded-lg px-5 py-3">
-        <div className="flex items-center gap-2">
-          <Filter className="w-3.5 h-3.5 text-zinc-500" />
-          <span className="text-xs text-zinc-500 uppercase tracking-wider">Filters</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="text-xs text-zinc-600 mr-1">Environment:</span>
-          <FilterBtn label="All" active={envFilter === 'all'} onClick={() => setEnvFilter('all')} />
-          <FilterBtn label="Production" active={envFilter === 'production'} onClick={() => setEnvFilter('production')} />
-          <FilterBtn label="Staging" active={envFilter === 'staging'} onClick={() => setEnvFilter('staging')} />
-          <FilterBtn label="Development" active={envFilter === 'development'} onClick={() => setEnvFilter('development')} />
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="text-xs text-zinc-600 mr-1">Status:</span>
-          <FilterBtn label="All" active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
-          <FilterBtn label="Active" active={statusFilter === 'active'} onClick={() => setStatusFilter('active')} />
-          <FilterBtn label="Idle" active={statusFilter === 'idle'} onClick={() => setStatusFilter('idle')} />
-          <FilterBtn label="Suspended" active={statusFilter === 'suspended'} onClick={() => setStatusFilter('suspended')} />
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="text-xs text-zinc-600 mr-1">Risk:</span>
-          <FilterBtn label="All" active={riskFilter === 'all'} onClick={() => setRiskFilter('all')} />
-          <FilterBtn label="High" active={riskFilter === 'high'} onClick={() => setRiskFilter('high')} />
-          <FilterBtn label="Medium" active={riskFilter === 'medium'} onClick={() => setRiskFilter('medium')} />
-          <FilterBtn label="Low" active={riskFilter === 'low'} onClick={() => setRiskFilter('low')} />
-        </div>
-      </div>
+      {error && <div className="border border-[var(--danger)]/40 px-4 py-3 text-sm text-red-300">{error}</div>}
 
-      {/* Table */}
-      <div className="bg-zinc-950 border border-zinc-800/50 rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-zinc-900/50 border-b border-zinc-800/50">
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Agent</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Status</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Environment</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Risk Score</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Owner</th>
-                <th className="text-right px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Actions</th>
-                <th className="text-right px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Blocked</th>
-                <th className="text-right px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Pending</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Last Active</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/30">
-              {filtered.map((agent) => (
-                <Link key={agent.id} href={`/agents/${agent.id}`} className="contents">
-                  <tr className="hover:bg-zinc-900/50 transition-colors cursor-pointer">
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <Bot className="w-4 h-4 text-zinc-500" />
-                        <div>
-                          <div className="text-zinc-200 font-medium">{agent.name}</div>
-                          <div className="text-xs text-zinc-600">{agent.type}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5"><StatusBadge status={agent.status} /></td>
-                    <td className="px-5 py-3.5">
-                      <span className="text-xs text-zinc-400 capitalize">{agent.environment}</span>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className={cn(
-                          'text-sm font-semibold tabular-nums',
-                          agent.riskScore >= 80 ? 'text-red-400' : agent.riskScore >= 50 ? 'text-amber-400' : 'text-emerald-400'
-                        )}>
-                          {agent.riskScore}
-                        </span>
-                        <div className="w-16 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-                          <div
-                            className={cn(
-                              'h-full rounded-full',
-                              agent.riskScore >= 80 ? 'bg-red-400' : agent.riskScore >= 50 ? 'bg-amber-400' : 'bg-emerald-400'
-                            )}
-                            style={{ width: `${agent.riskScore}%` }}
-                          />
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 text-zinc-400">{agent.owner}</td>
-                    <td className="px-5 py-3.5 text-right text-zinc-400 tabular-nums">{agent.totalActions.toLocaleString()}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      <span className={cn('tabular-nums', agent.blockedActions > 0 ? 'text-red-400' : 'text-zinc-500')}>
-                        {agent.blockedActions}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <span className={cn('tabular-nums', agent.pendingApprovals > 0 ? 'text-amber-400' : 'text-zinc-500')}>
-                        {agent.pendingApprovals}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 text-zinc-500 text-xs">{formatRelativeTime(agent.lastActivity)}</td>
-                  </tr>
-                </Link>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {filtered.length === 0 && (
-          <div className="px-5 py-12 text-center text-zinc-600 text-sm">No agents match the selected filters.</div>
-        )}
+      {showForm && (
+        <form onSubmit={createAgent} className="veil-panel p-5">
+          <div className="grid gap-4 lg:grid-cols-[1fr_180px_2fr_180px]">
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required placeholder="Agent name" className="veil-input" />
+            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="veil-input">
+              <option value="customer_support">customer_support</option>
+              <option value="developer">developer</option>
+              <option value="finance">finance</option>
+              <option value="soc">soc</option>
+              <option value="it">it</option>
+              <option value="custom">custom</option>
+            </select>
+            <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Description" className="veil-input" />
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="veil-input">
+              <option value="active">active</option>
+              <option value="idle">idle</option>
+              <option value="suspended">suspended</option>
+              <option value="error">error</option>
+            </select>
+          </div>
+          <div className="mt-5 flex justify-end">
+            <button className="min-h-11 border border-[var(--foreground)] px-5 font-mono text-xs font-bold uppercase text-[var(--foreground)] transition-colors hover:bg-[var(--foreground)] hover:text-[var(--background)]">Create agent</button>
+          </div>
+        </form>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {agents.map((agent) => (
+          <article key={agent.id} className="veil-panel p-5 transition-colors hover:border-[var(--accent)]">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center border bg-[var(--background)]">
+                  <Bot className="h-5 w-5 text-[var(--accent)]" strokeWidth={1.5} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-black leading-none text-[var(--foreground)]">{agent.name}</h2>
+                  <p className="mt-2 font-mono text-xs text-[var(--muted-foreground)]">{agent.type} / {agent.id}</p>
+                </div>
+              </div>
+              <StatusBadge status={agent.status} />
+            </div>
+            <p className="min-h-12 text-sm leading-relaxed text-[var(--muted-foreground)]">{agent.description || 'No description provided.'}</p>
+            <p className="mt-5 font-mono text-xs text-[var(--muted-foreground)]">Created {formatTimestamp(agent.created_at)}</p>
+          </article>
+        ))}
       </div>
     </div>
   );

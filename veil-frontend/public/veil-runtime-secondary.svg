@@ -1,0 +1,32 @@
+<svg width="720" height="900" viewBox="0 0 720 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="720" height="900" rx="44" fill="#050505"/>
+  <rect x="1" y="1" width="718" height="898" rx="43" stroke="#18181B" stroke-width="2"/>
+  <rect x="52" y="58" width="616" height="784" rx="32" fill="#0A0A0A"/>
+  <text x="86" y="108" fill="#E4E4E7" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="800">Policy Enforcement</text>
+  <text x="86" y="140" fill="#71717A" font-family="Inter, Arial, sans-serif" font-size="15">Identity, tools, secrets, commands</text>
+  <rect x="86" y="184" width="548" height="70" rx="18" fill="#111827"/>
+  <text x="116" y="216" fill="#FAFAFA" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700">Block External Data Exfiltration</text>
+  <text x="116" y="238" fill="#A1A1AA" font-family="Inter, Arial, sans-serif" font-size="13">Sensitive output to unknown public endpoint</text>
+  <rect x="516" y="204" width="76" height="30" rx="15" fill="#3F1218"/>
+  <text x="538" y="224" fill="#F87171" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">BLOCK</text>
+  <rect x="86" y="282" width="548" height="70" rx="18" fill="#111827"/>
+  <text x="116" y="314" fill="#FAFAFA" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700">Require Approval for Database Writes</text>
+  <text x="116" y="336" fill="#A1A1AA" font-family="Inter, Arial, sans-serif" font-size="13">Production mutation by autonomous agent</text>
+  <rect x="484" y="302" width="108" height="30" rx="15" fill="#332006"/>
+  <text x="505" y="322" fill="#FDE68A" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">REVIEW</text>
+  <rect x="86" y="380" width="548" height="70" rx="18" fill="#111827"/>
+  <text x="116" y="412" fill="#FAFAFA" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700">Mask PII in Agent Context</text>
+  <text x="116" y="434" fill="#A1A1AA" font-family="Inter, Arial, sans-serif" font-size="13">Phone, national ID, tokens, and cloud keys</text>
+  <rect x="514" y="400" width="78" height="30" rx="15" fill="#052E1A"/>
+  <text x="535" y="420" fill="#6EE7B7" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">MASK</text>
+  <rect x="86" y="506" width="548" height="260" rx="28" fill="#09090B"/>
+  <text x="116" y="552" fill="#A1A1AA" font-family="Inter, Arial, sans-serif" font-size="14">Actions by severity</text>
+  <rect x="116" y="604" width="96" height="112" rx="14" fill="#3F1218"/>
+  <rect x="244" y="574" width="96" height="142" rx="14" fill="#332006"/>
+  <rect x="372" y="632" width="96" height="84" rx="14" fill="#164E63"/>
+  <rect x="500" y="590" width="96" height="126" rx="14" fill="#052E1A"/>
+  <text x="134" y="746" fill="#F87171" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">CRITICAL</text>
+  <text x="268" y="746" fill="#FDE68A" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">HIGH</text>
+  <text x="389" y="746" fill="#67E8F9" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">MEDIUM</text>
+  <text x="530" y="746" fill="#6EE7B7" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="800">LOW</text>
+</svg>

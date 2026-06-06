@@ -1,147 +1,154 @@
 'use client';
 
-import { Bot, Activity, ShieldCheck, ShieldOff, KeyRound, AlertTriangle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, AlertTriangle, Bot, EyeOff, Play, Radar, ShieldCheck, ShieldOff } from 'lucide-react';
+import { api, Approval, DashboardStats, GuardResponse, ToolCall } from '@/lib/api';
 import { MetricCard } from '@/components/ui/MetricCard';
+import { RiskBadge } from '@/components/ui/RiskBadge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { mockLiveEvents, mockAgents, mockPolicies } from '@/lib/mock-data';
-import { formatRelativeTime, cn } from '@/lib/utils';
+import { ToolCallTimeline } from '@/components/security/ToolCallTimeline';
 
-const eventDotColor: Record<string, string> = {
-  critical: 'bg-red-400',
-  warning: 'bg-amber-400',
-  success: 'bg-emerald-400',
-  info: 'bg-cyan-400',
-};
-
-const policyActionColors: Record<string, string> = {
-  BLOCK: 'bg-red-500/15 text-red-400 border-red-500/25',
-  REQUIRE_APPROVAL: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
-  MASK: 'bg-purple-500/15 text-purple-400 border-purple-500/25',
-  LOG_ONLY: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/25',
-  ALLOW: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
-  SIMULATE: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/25',
+const emptyStats: DashboardStats = {
+  protected_agents: 0,
+  total_interceptions: 0,
+  allowed_actions: 0,
+  redacted_actions: 0,
+  blocked_actions: 0,
+  pending_approvals: 0,
+  critical_events: 0,
+  high_risk_agents: 0,
+  prompt_injection_detections: 0,
 };
 
 export default function OverviewPage() {
-  const highRiskAgents = mockAgents.filter((a) => a.riskScore >= 60);
+  const [stats, setStats] = useState<DashboardStats>(emptyStats);
+  const [activity, setActivity] = useState<ToolCall[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [demoResults, setDemoResults] = useState<GuardResponse[]>([]);
+  const [loadingDemo, setLoadingDemo] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function refresh() {
+    const [nextStats, nextActivity, nextApprovals] = await Promise.all([
+      api.dashboard(),
+      api.activity(),
+      api.approvals(),
+    ]);
+    setStats(nextStats);
+    setActivity(nextActivity.slice(0, 6));
+    setApprovals(nextApprovals);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([api.dashboard(), api.activity(), api.approvals()])
+      .then(([nextStats, nextActivity, nextApprovals]) => {
+        if (cancelled) return;
+        setStats(nextStats);
+        setActivity(nextActivity.slice(0, 6));
+        setApprovals(nextApprovals);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function runDemo() {
+    setLoadingDemo(true);
+    setError(null);
+    try {
+      const response = await api.runDemo();
+      setDemoResults(response.results);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo failed');
+    } finally {
+      setLoadingDemo(false);
+    }
+  }
 
   return (
-    <div className="space-y-8">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-semibold text-zinc-100 tracking-tight">Overview</h1>
-        <p className="text-sm text-zinc-500 mt-1">Runtime control for every AI agent action</p>
+    <div className="veil-page space-y-12">
+      <div className="grid gap-8 border-b pb-10 lg:grid-cols-[1fr_300px] lg:items-end">
+        <div>
+          <p className="veil-label mb-4 text-[var(--accent)]">AI Agent Runtime Gateway</p>
+          <h1 className="veil-heading-xl max-w-5xl text-[var(--foreground)]">Intercept. Inspect. Decide.</h1>
+          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-[var(--muted-foreground)]">
+            Veil sits between AI agents and external tools, detecting prompt injection, redacting sensitive data, enforcing policy, and creating approvals before actions execute.
+          </p>
+        </div>
+        <button
+          onClick={runDemo}
+          disabled={loadingDemo}
+          className="group inline-flex w-fit items-center gap-3 py-3 font-mono text-xs font-bold uppercase text-[var(--accent)] underline decoration-[var(--accent)] decoration-2 underline-offset-8 transition-transform active:translate-y-px disabled:pointer-events-none disabled:opacity-50"
+        >
+          <Play className="h-4 w-4 transition-transform group-hover:translate-x-1" strokeWidth={1.5} />
+          {loadingDemo ? 'Running runtime demo...' : 'Run runtime demo'}
+        </button>
       </div>
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <MetricCard label="Active Agents" value={7} icon={Bot} accent="cyan" />
-        <MetricCard label="Runtime Sessions" value={24} icon={Activity} accent="cyan" />
-        <MetricCard label="Pending Approvals" value={9} icon={ShieldCheck} accent="amber" />
-        <MetricCard label="Risky Actions Blocked" value={318} icon={ShieldOff} accent="red" />
-        <MetricCard label="Secrets Protected" value={1204} icon={KeyRound} accent="emerald" />
-        <MetricCard label="Prompt Injections" value={43} icon={AlertTriangle} accent="red" />
+      {error && <div className="border border-[var(--danger)]/40 bg-transparent px-4 py-3 text-sm text-red-300">{error}</div>}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Interceptions" value={stats.total_interceptions} icon={Activity} accent="cyan" />
+        <MetricCard label="Protected Agents" value={stats.protected_agents} icon={Bot} accent="cyan" />
+        <MetricCard label="Blocked Threats" value={stats.blocked_actions} icon={ShieldOff} accent="red" />
+        <MetricCard label="Pending Approvals" value={stats.pending_approvals} icon={ShieldCheck} accent="amber" />
+        <MetricCard label="Redacted Actions" value={stats.redacted_actions} icon={EyeOff} accent="amber" />
+        <MetricCard label="Critical Events" value={stats.critical_events} icon={AlertTriangle} accent="red" />
+        <MetricCard label="High-Risk Agents" value={stats.high_risk_agents} icon={Radar} accent="red" />
+        <MetricCard label="Injection Detections" value={stats.prompt_injection_detections} icon={AlertTriangle} accent="red" />
       </div>
 
-      {/* Two-column layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Live Security Feed */}
-        <div className="lg:col-span-2 bg-zinc-950 border border-zinc-800/50 rounded-lg">
-          <div className="px-5 py-4 border-b border-zinc-800/50">
-            <h2 className="text-sm font-medium text-zinc-300">Live Security Feed</h2>
+      {demoResults.length > 0 && (
+        <section className="veil-panel">
+          <div className="border-b px-5 py-4">
+            <p className="veil-label text-[var(--accent)]">Demo: Multi-Agent Runtime Security</p>
           </div>
-          <div className="max-h-[420px] overflow-y-auto divide-y divide-zinc-800/30">
-            {mockLiveEvents.map((event) => (
-              <div key={event.id} className="px-5 py-3 flex items-start gap-3 hover:bg-zinc-900/50 transition-colors">
-                <span className={cn('mt-1.5 w-2 h-2 rounded-full flex-shrink-0', eventDotColor[event.type] || 'bg-zinc-500')} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-zinc-300 leading-relaxed">{event.message}</p>
-                  <p className="text-xs text-zinc-600 mt-1">{formatRelativeTime(event.timestamp)}</p>
+          <div className="grid gap-3 p-4 md:grid-cols-5">
+            {demoResults.map((result) => (
+              <div key={result.tool_call_id} className="border bg-[var(--background)] p-3">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <StatusBadge status={result.decision} />
+                  <RiskBadge level={result.risk} />
                 </div>
+                <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">{result.reason}</p>
               </div>
             ))}
           </div>
-        </div>
+        </section>
+      )}
 
-        {/* High-Risk Agents */}
-        <div className="bg-zinc-950 border border-zinc-800/50 rounded-lg">
-          <div className="px-5 py-4 border-b border-zinc-800/50">
-            <h2 className="text-sm font-medium text-zinc-300">High-Risk Agents</h2>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <section className="veil-panel xl:col-span-2">
+          <div className="border-b px-5 py-4">
+            <p className="veil-label">Recent Runtime Activity</p>
           </div>
-          <div className="divide-y divide-zinc-800/30">
-            {highRiskAgents.map((agent) => (
-              <div key={agent.id} className="px-5 py-3.5 hover:bg-zinc-900/50 transition-colors">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-sm font-medium text-zinc-200">{agent.name}</span>
-                  <span
-                    className={cn(
-                      'text-sm font-semibold tabular-nums',
-                      agent.riskScore >= 80 ? 'text-red-400' : agent.riskScore >= 60 ? 'text-amber-400' : 'text-zinc-400'
-                    )}
-                  >
-                    {agent.riskScore}
-                  </span>
+          <ToolCallTimeline calls={activity} />
+        </section>
+
+        <section className="veil-panel">
+          <div className="border-b px-5 py-4">
+            <p className="veil-label">Pending Approvals</p>
+          </div>
+          <div className="divide-y">
+            {approvals.filter((approval) => approval.status === 'pending').slice(0, 6).map((approval) => (
+              <div key={approval.id} className="px-5 py-4">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <span className="font-mono text-xs text-[var(--foreground)]">{approval.tool_call?.tool_name}.{approval.tool_call?.action}</span>
+                  <RiskBadge level={approval.tool_call?.risk_level ?? 'medium'} />
                 </div>
-                <div className="flex items-center justify-between">
-                  <StatusBadge status={agent.status} />
-                  <span className="text-xs text-zinc-600">{agent.environment}</span>
-                </div>
+                <p className="text-xs leading-relaxed text-[var(--muted-foreground)]">{approval.reason}</p>
               </div>
             ))}
+            {approvals.filter((approval) => approval.status === 'pending').length === 0 && (
+              <div className="px-5 py-8 text-sm text-[var(--muted-foreground)]">No pending approvals.</div>
+            )}
           </div>
-        </div>
-      </div>
-
-      {/* Policy Enforcement Summary */}
-      <div className="bg-zinc-950 border border-zinc-800/50 rounded-lg">
-        <div className="px-5 py-4 border-b border-zinc-800/50">
-          <h2 className="text-sm font-medium text-zinc-300">Policy Enforcement Summary</h2>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-zinc-800/50">
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Name</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Action</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Trigger Count</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-zinc-500 uppercase tracking-wider">Enabled</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/30">
-              {mockPolicies.map((policy) => (
-                <tr key={policy.id} className="hover:bg-zinc-900/50 transition-colors">
-                  <td className="px-5 py-3 text-zinc-300">{policy.name}</td>
-                  <td className="px-5 py-3">
-                    <span
-                      className={cn(
-                        'inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border',
-                        policyActionColors[policy.action] || 'bg-zinc-500/15 text-zinc-400 border-zinc-500/25'
-                      )}
-                    >
-                      {policy.action}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 text-zinc-400 tabular-nums">{policy.triggerCount.toLocaleString()}</td>
-                  <td className="px-5 py-3">
-                    <div
-                      className={cn(
-                        'w-9 h-5 rounded-full relative transition-colors',
-                        policy.enabled ? 'bg-emerald-500/30' : 'bg-zinc-700/50'
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'absolute top-0.5 w-4 h-4 rounded-full transition-all',
-                          policy.enabled ? 'left-[18px] bg-emerald-400' : 'left-0.5 bg-zinc-500'
-                        )}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </section>
       </div>
     </div>
   );

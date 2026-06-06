@@ -14,6 +14,7 @@ dist/
 
 # Environment
 .env*
+!.env.example
 .DS_Store
 
 # IDE
@@ -24,3 +25,7 @@ dist/
 # Misc
 *.pem
 *.log
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/

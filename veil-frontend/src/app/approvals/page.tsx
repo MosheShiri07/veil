@@ -1,218 +1,159 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useState } from 'react';
+import { api, Approval } from '@/lib/api';
+import { formatTimestamp } from '@/lib/utils';
 import { RiskBadge } from '@/components/ui/RiskBadge';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { mockActions } from '@/lib/mock-data';
-import { formatTimestamp, cn } from '@/lib/utils';
-import type { Action, ActionStatus } from '@/lib/types';
 
-type FilterType = 'all' | 'pending_approval' | 'approved' | 'rejected';
-
-const filterLabels: { key: FilterType; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'pending_approval', label: 'Pending' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'rejected', label: 'Rejected' },
-];
-
-interface Toast {
-  id: string;
-  message: string;
-  type: 'approved' | 'rejected';
-}
+type Filter = 'all' | 'pending' | 'approved' | 'rejected';
 
 export default function ApprovalsPage() {
-  const [actions, setActions] = useState<Action[]>(mockActions);
-  const [activeFilter, setActiveFilter] = useState<FilterType>('all');
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [filter, setFilter] = useState<Filter>('pending');
+  const [error, setError] = useState<string | null>(null);
 
-  const pendingCount = actions.filter((a) => a.status === 'pending_approval').length;
+  async function refresh() {
+    setApprovals(await api.approvals());
+  }
 
-  const filteredActions =
-    activeFilter === 'all' ? actions : actions.filter((a) => a.status === activeFilter);
-
-  const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  useEffect(() => {
+    let cancelled = false;
+    api.approvals()
+      .then((nextApprovals) => {
+        if (!cancelled) setApprovals(nextApprovals);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleDecision = (actionId: string, decision: 'approved' | 'rejected') => {
-    setActions((prev) =>
-      prev.map((a) => (a.id === actionId ? { ...a, status: decision as ActionStatus } : a))
-    );
-    const action = actions.find((a) => a.id === actionId);
-    const toastId = `toast-${Date.now()}`;
-    setToasts((prev) => [
-      ...prev,
-      {
-        id: toastId,
-        message: `${action?.agentName} — ${action?.actionType} ${decision === 'approved' ? 'approved' : 'rejected'}`,
-        type: decision,
-      },
-    ]);
-  };
+  async function decide(id: string, decision: 'approve' | 'reject') {
+    setError(null);
+    try {
+      if (decision === 'approve') await api.approve(id);
+      else await api.reject(id);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update approval');
+    }
+  }
 
-  // Auto-dismiss toasts
-  useEffect(() => {
-    if (toasts.length === 0) return;
-    const latest = toasts[toasts.length - 1];
-    const timer = setTimeout(() => removeToast(latest.id), 3000);
-    return () => clearTimeout(timer);
-  }, [toasts, removeToast]);
+  async function execute(id: string) {
+    setError(null);
+    try {
+      await api.executeApproval(id);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to execute approved action');
+    }
+  }
+
+  const filtered = filter === 'all' ? approvals : approvals.filter((approval) => approval.status === filter);
 
   return (
-    <div className="space-y-6">
-      {/* Toast notifications */}
-      <div className="fixed top-4 right-4 z-50 space-y-2">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={cn(
-              'px-4 py-3 rounded-lg border text-sm font-medium shadow-lg animate-in fade-in slide-in-from-top-2',
-              toast.type === 'approved'
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                : 'bg-red-500/15 border-red-500/30 text-red-400'
-            )}
-          >
-            {toast.message}
-          </div>
-        ))}
-      </div>
-
-      {/* Page Header */}
-      <div className="flex items-center gap-3">
+    <div className="veil-page space-y-10">
+      <header className="flex flex-col gap-6 border-b pb-8 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-zinc-100 tracking-tight">Approval Queue</h1>
-          <p className="text-sm text-zinc-500 mt-1">Review and authorize pending agent actions</p>
+          <p className="veil-label mb-4 text-[var(--accent)]">Human Gate</p>
+          <h1 className="veil-heading-lg text-[var(--foreground)]">Approvals</h1>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--muted-foreground)]">Authorize, reject, and audit risky agent actions before execution.</p>
         </div>
-        {pendingCount > 0 && (
-          <span className="ml-auto inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/25 tabular-nums">
-            {pendingCount} pending
-          </span>
-        )}
-      </div>
+        <div className="flex w-fit border p-1">
+          {(['pending', 'all', 'approved', 'rejected'] as Filter[]).map((item) => (
+            <button
+              key={item}
+              onClick={() => setFilter(item)}
+              className={`min-h-10 px-4 font-mono text-xs font-semibold uppercase transition-colors ${filter === item ? 'bg-[var(--foreground)] text-[var(--background)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      </header>
 
-      {/* Filter bar */}
-      <div className="flex items-center gap-1 p-1 bg-zinc-900/50 rounded-lg border border-zinc-800/50 w-fit">
-        {filterLabels.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setActiveFilter(f.key)}
-            className={cn(
-              'px-4 py-1.5 rounded-md text-sm font-medium transition-colors',
-              activeFilter === f.key
-                ? 'bg-zinc-800 text-zinc-100 shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-300'
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      {error && <div className="border border-[var(--danger)]/40 px-4 py-3 text-sm text-red-300">{error}</div>}
 
-      {/* Action cards */}
       <div className="space-y-4">
-        {filteredActions.length === 0 && (
-          <div className="bg-zinc-950 border border-zinc-800/50 rounded-lg p-12 text-center">
-            <p className="text-sm text-zinc-500">No actions match the selected filter.</p>
-          </div>
-        )}
-
-        {filteredActions.map((action) => (
-          <div
-            key={action.id}
-            className="bg-zinc-950 border border-zinc-800/50 rounded-lg overflow-hidden"
-          >
-            {/* Card header */}
-            <div className="px-5 py-4 border-b border-zinc-800/50 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="text-sm font-medium text-zinc-200 truncate">{action.agentName}</span>
-                <span className="text-xs text-zinc-600">|</span>
-                <span className="text-sm text-zinc-400 truncate">{action.actionType}</span>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <RiskBadge level={action.riskLevel} />
-                <span className="text-xs text-zinc-600">{formatTimestamp(action.createdAt)}</span>
-              </div>
-            </div>
-
-            {/* Card body */}
-            <div className="px-5 py-4 space-y-4">
-              {/* Target */}
+        {filtered.map((approval) => (
+          <article key={approval.id} className="veil-panel">
+            <div className="flex flex-col gap-4 border-b px-5 py-5 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Target</span>
-                <p className="text-sm text-zinc-300 mt-1">
-                  {action.targetSystem} <span className="text-zinc-600 mx-1">&rarr;</span> {action.targetResource}
-                </p>
-              </div>
-
-              {/* Source Instruction */}
-              <div>
-                <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Source Instruction</span>
-                <div className="mt-1 bg-zinc-900/70 border border-zinc-800/50 rounded-md px-3 py-2">
-                  <code className="text-sm text-cyan-400/90 font-mono">{action.sourceInstruction}</code>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm text-[var(--foreground)]">
+                    {approval.tool_call?.tool_name}.{approval.tool_call?.action}
+                  </span>
+                  <RiskBadge level={approval.tool_call?.risk_level ?? 'medium'} />
+                  <StatusBadge status={approval.status} />
                 </div>
+                <p className="mt-2 font-mono text-xs text-[var(--muted-foreground)]">{formatTimestamp(approval.created_at)} / {approval.requested_by}</p>
               </div>
-
-              {/* Explanation */}
-              <div>
-                <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Explanation</span>
-                <p className="text-sm text-zinc-400 mt-1 leading-relaxed">{action.explanation}</p>
-              </div>
-
-              {/* Matched Policies */}
-              <div>
-                <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Matched Policies</span>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {action.matchedPolicies.map((policy) => (
-                    <span
-                      key={policy}
-                      className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono text-zinc-400 bg-zinc-800/60 border border-zinc-700/40"
-                    >
-                      {policy}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Potential Impact */}
-              <div>
-                <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Potential Impact</span>
-                <p className="text-sm text-zinc-400 mt-1">{action.potentialImpact}</p>
-              </div>
-
-              {/* Suggested Decision */}
-              <div>
-                <span className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Suggested Decision</span>
-                <p className="text-sm text-zinc-400 mt-1 italic">{action.suggestedDecision}</p>
-              </div>
-            </div>
-
-            {/* Card footer */}
-            <div className="px-5 py-3 border-t border-zinc-800/50 bg-zinc-900/30">
-              {action.status === 'pending_approval' ? (
-                <div className="flex items-center justify-end gap-3">
+              {approval.status === 'pending' && (
+                <div className="flex gap-3">
                   <button
-                    onClick={() => handleDecision(action.id, 'rejected')}
-                    className="px-4 py-2 rounded-md text-sm font-medium bg-red-500/10 text-red-400 border border-red-500/25 hover:bg-red-500/20 transition-colors"
+                    onClick={() => decide(approval.id, 'reject')}
+                    className="min-h-11 border border-[var(--danger)] px-5 font-mono text-xs font-bold uppercase text-red-300 transition-colors hover:bg-[var(--danger)] hover:text-[var(--background)]"
                   >
                     Reject
                   </button>
                   <button
-                    onClick={() => handleDecision(action.id, 'approved')}
-                    className="px-4 py-2 rounded-md text-sm font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors"
+                    onClick={() => decide(approval.id, 'approve')}
+                    className="min-h-11 border border-[var(--foreground)] px-5 font-mono text-xs font-bold uppercase text-[var(--foreground)] transition-colors hover:bg-[var(--foreground)] hover:text-[var(--background)]"
                   >
                     Approve
                   </button>
                 </div>
-              ) : (
-                <div className="flex items-center justify-end">
-                  <StatusBadge status={action.status} />
-                </div>
+              )}
+              {approval.status === 'approved' && approval.tool_call?.execution_status === 'ready' && (
+                <button
+                  onClick={() => execute(approval.id)}
+                  className="min-h-11 border border-[var(--foreground)] px-5 font-mono text-xs font-bold uppercase text-[var(--foreground)] transition-colors hover:bg-[var(--foreground)] hover:text-[var(--background)]"
+                >
+                  Mock Execute
+                </button>
               )}
             </div>
-          </div>
+            <div className="grid gap-5 px-5 py-5 lg:grid-cols-5">
+              {[
+                ['Tool', approval.tool_call?.tool_name],
+                ['Action', approval.tool_call?.action],
+                ['Resource', approval.tool_call?.resource],
+                ['Destination', approval.tool_call?.destination],
+                ['Approval ID', approval.id],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <p className="veil-label">{label}</p>
+                  <p className="mt-2 font-mono text-sm text-[var(--foreground)]">{value}</p>
+                </div>
+              ))}
+            </div>
+            <div className="border-t px-5 py-5">
+              <p className="veil-label">Execution State</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <StatusBadge status={approval.tool_call?.execution_status ?? 'not_applicable'} />
+                <span className="font-mono text-xs text-[var(--muted-foreground)]">Mock execution only. No external tool action is performed by this MVP.</span>
+              </div>
+            </div>
+            <div className="border-t px-5 py-5">
+              <p className="veil-label">Reason</p>
+              <p className="mt-2 text-sm leading-relaxed text-[var(--muted-foreground)]">{approval.reason}</p>
+            </div>
+            <div className="border-t px-5 py-5">
+              <p className="veil-label">Redacted Payload</p>
+              <pre className="mt-3 max-h-72 overflow-auto border bg-[var(--background)] p-4 font-mono text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+                {JSON.stringify(approval.tool_call?.redacted_input_json ?? {}, null, 2)}
+              </pre>
+            </div>
+          </article>
         ))}
+        {filtered.length === 0 && (
+          <div className="veil-panel px-5 py-12 text-center text-sm text-[var(--muted-foreground)]">
+            No approvals match this filter.
+          </div>
+        )}
       </div>
     </div>
   );
